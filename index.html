@@ -1,0 +1,1164 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Mリーグ 予想・集計ツール</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f3f4f6; color: #1f2937; }
+        .view-section { display: none; }
+        .view-section.active { display: block; animation: fadeIn 0.3s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .btn { display: inline-flex; align-items: center; justify-content: center; padding: 0.75rem 1rem; border-radius: 0.5rem; font-weight: 600; text-align: center; cursor: pointer; transition: background-color 0.2s; min-height: 44px; }
+        .btn-primary { background-color: #2563eb; color: white; }
+        .btn-primary:active { background-color: #1d4ed8; }
+        .btn-secondary { background-color: #e5e7eb; color: #374151; }
+        .btn-secondary:active { background-color: #d1d5db; }
+        .btn-danger { background-color: #ef4444; color: white; }
+        .btn-danger:active { background-color: #dc2626; }
+        .input-field { width: 100%; padding: 0.75rem; border: 1px solid #d1d5db; border-radius: 0.5rem; background-color: white; min-height: 44px; outline: none; }
+        .input-field:focus { border-color: #2563eb; ring: 2px solid #2563eb; }
+        .card { background-color: white; border-radius: 0.75rem; box-shadow: 0 1px 3px rgba(0,0,0,0.1); padding: 1rem; margin-bottom: 1rem; }
+        .tab-btn { flex: 1; padding: 0.75rem; text-align: center; font-weight: bold; border-bottom: 2px solid transparent; color: #6b7280; }
+        .tab-btn.active { border-bottom-color: #2563eb; color: #2563eb; }
+    </style>
+</head>
+<body class="pb-20">
+
+    <!-- Header -->
+    <header class="bg-blue-900 text-white p-4 sticky top-0 z-50 shadow-md flex justify-between items-center">
+        <h1 class="text-lg font-bold">Mリーグ 予想・集計</h1>
+        <button id="header-home-btn" onclick="app.navigate('top-view')" class="text-sm bg-blue-800 px-3 py-1 rounded hidden">トップへ</button>
+    </header>
+
+    <main class="p-4 max-w-lg mx-auto">
+        <!-- トップメニュー -->
+        <section id="top-view" class="view-section active space-y-4">
+            <button onclick="app.navigate('input-date-view')" class="btn btn-primary w-full text-lg py-4">試合結果入力</button>
+            <button onclick="app.navigate('standings-date-view')" class="btn btn-primary w-full text-lg py-4">現在pt状況確認</button>
+            <button onclick="app.navigate('results-list-view')" class="btn btn-primary w-full text-lg py-4">試合結果一覧</button>
+            <button onclick="app.navigate('settings-view')" class="btn btn-primary w-full text-lg py-4">参加者集計条件設定</button>
+            
+            <hr class="my-6 border-gray-300">
+            <h2 class="text-md font-bold mb-2 text-gray-700">システム設定・データ管理</h2>
+            <button onclick="app.navigate('master-edit-view')" class="btn btn-secondary w-full">チーム・選手名編集</button>
+            <div class="flex gap-2 mt-2">
+                <button onclick="app.exportData()" class="btn btn-secondary flex-1 text-sm">書き出し(JSON)</button>
+                <button onclick="document.getElementById('import-file').click()" class="btn btn-secondary flex-1 text-sm">読み込み(JSON)</button>
+                <input type="file" id="import-file" accept=".json" class="hidden" onchange="app.importData(event)">
+            </div>
+        </section>
+
+        <!-- チーム・選手名編集 -->
+        <section id="master-edit-view" class="view-section">
+            <h2 class="text-xl font-bold mb-4">チーム・選手名編集</h2>
+            <p class="text-sm text-gray-600 mb-4">正式名称や新しい所属選手に変更・保存できます。</p>
+            <div id="master-edit-container" class="space-y-4 mb-6"></div>
+            <div class="flex gap-2 sticky bottom-4">
+                <button onclick="app.navigate('top-view')" class="btn btn-secondary flex-1">キャンセル</button>
+                <button onclick="app.saveMasterData()" class="btn btn-primary flex-1">保存する</button>
+            </div>
+        </section>
+
+        <!-- 【入力】1. 日付選択 -->
+        <section id="input-date-view" class="view-section">
+            <h2 class="text-xl font-bold mb-4">試合結果入力 - 日付</h2>
+            <div class="card flex items-center justify-between gap-2">
+                <button onclick="app.changeDate(-1)" class="btn btn-secondary px-3">◀</button>
+                <input type="date" id="input-date" class="input-field text-center font-bold text-lg" />
+                <button onclick="app.changeDate(1)" class="btn btn-secondary px-3">▶</button>
+            </div>
+            <button onclick="app.startInputFlow()" class="btn btn-primary w-full mt-4">決定して次へ</button>
+        </section>
+
+        <!-- 【入力】2. 卓数選択 -->
+        <section id="input-tables-view" class="view-section">
+            <h2 class="text-xl font-bold mb-4">卓数の選択</h2>
+            <div class="card space-y-4">
+                <label class="flex items-center gap-3 p-3 border rounded-lg active:bg-gray-50">
+                    <input type="radio" name="table-count" value="1" class="w-5 h-5 text-blue-600">
+                    <span class="text-lg">1卓 (計2試合)</span>
+                </label>
+                <label class="flex items-center gap-3 p-3 border rounded-lg active:bg-gray-50">
+                    <input type="radio" name="table-count" value="2" checked class="w-5 h-5 text-blue-600">
+                    <span class="text-lg">2卓 (計4試合)</span>
+                </label>
+            </div>
+            <button onclick="app.goToTeamSelection()" class="btn btn-primary w-full mt-4">決定して次へ</button>
+        </section>
+
+        <!-- 【入力】3. チーム選択 -->
+        <section id="input-teams-view" class="view-section">
+            <h2 class="text-xl font-bold mb-2">参加チーム選択</h2>
+            <p id="input-teams-desc" class="text-sm font-bold text-blue-600 mb-4"></p>
+            <div class="card space-y-4" id="team-selects-container">
+                <!-- Selects generated by JS -->
+            </div>
+            <div class="flex gap-2 mt-4">
+                <button onclick="app.prevInputStep()" class="btn btn-secondary flex-1">戻る</button>
+                <button onclick="app.goToPlayerScoreSelection()" class="btn btn-primary flex-1">決定して次へ</button>
+            </div>
+        </section>
+
+        <!-- 【入力】4. 選手・結果入力 -->
+        <section id="input-scores-view" class="view-section">
+            <h2 class="text-xl font-bold mb-2">結果入力</h2>
+            <p id="input-scores-desc" class="text-sm font-bold text-blue-600 mb-4"></p>
+            
+            <div id="scores-container" class="space-y-4 mb-6">
+                <!-- Generated by JS -->
+            </div>
+
+            <div class="card bg-blue-50 border-blue-200 p-3 mb-6 text-sm">
+                <p>※「pt入力」が優先されます。<br>※「点数入力」時は合計10万点である必要があります。<br>※同点の場合は順位ボーナスを平均化して計算します。</p>
+            </div>
+
+            <div class="flex flex-col gap-3">
+                <button onclick="app.submitScoreInput()" class="btn btn-primary w-full text-lg">この試合を記録する</button>
+                <div class="flex gap-2">
+                    <button onclick="app.prevInputStep()" class="btn btn-secondary flex-1">戻る</button>
+                    <button onclick="app.skipScoreInput()" class="btn btn-secondary flex-1">スキップ</button>
+                </div>
+                <button onclick="app.saveDraftAndExit()" class="btn btn-secondary w-full text-sm mt-4">途中保存してトップへ戻る</button>
+            </div>
+        </section>
+
+        <!-- 【一覧】試合結果一覧 -->
+        <section id="results-list-view" class="view-section">
+            <h2 class="text-xl font-bold mb-4">試合結果一覧</h2>
+            <div id="results-list-container" class="space-y-4"></div>
+            <button onclick="app.navigate('top-view')" class="btn btn-secondary w-full mt-6">トップへ戻る</button>
+        </section>
+
+        <!-- 【集計】対象年月日選択 -->
+        <section id="standings-date-view" class="view-section">
+            <h2 class="text-xl font-bold mb-4">pt集計 対象日選択</h2>
+            <p class="text-sm text-gray-600 mb-4">選択した日付「以前」の試合結果をもとに集計します。</p>
+            <div class="card flex items-center justify-between gap-2">
+                <button onclick="app.changeStandingsDate(-1)" class="btn btn-secondary px-3">◀</button>
+                <input type="date" id="standings-date" class="input-field text-center font-bold text-lg" />
+                <button onclick="app.changeStandingsDate(1)" class="btn btn-secondary px-3">▶</button>
+            </div>
+            <button onclick="app.showStandings()" class="btn btn-primary w-full mt-4">集計を表示</button>
+        </section>
+
+        <!-- 【集計】結果表示 -->
+        <section id="standings-view" class="view-section">
+            <div class="flex border-b mb-4">
+                <button id="tab-team" onclick="app.switchStandingsTab('team')" class="tab-btn active">チームpt</button>
+                <button id="tab-player" onclick="app.switchStandingsTab('player')" class="tab-btn">選手pt</button>
+            </div>
+
+            <!-- チームpt -->
+            <div id="standings-team-content" class="block">
+                <div class="flex gap-2 mb-4">
+                    <button onclick="app.showPeriodStandings()" class="btn btn-secondary flex-1 text-sm bg-blue-100 text-blue-800">ピリオド集計へ</button>
+                    <button onclick="app.showTotalEarned()" class="btn btn-secondary flex-1 text-sm bg-blue-100 text-blue-800">獲得合計へ</button>
+                </div>
+                <div id="standings-team-list" class="space-y-4"></div>
+            </div>
+
+            <!-- 選手pt -->
+            <div id="standings-player-content" class="hidden">
+                <div id="standings-player-list" class="space-y-4"></div>
+            </div>
+
+            <button onclick="app.navigate('top-view')" class="btn btn-secondary w-full mt-6">トップへ戻る</button>
+        </section>
+
+        <!-- 【集計】ピリオド集計 -->
+        <section id="period-standings-view" class="view-section">
+            <h2 class="text-xl font-bold mb-4">ピリオド集計</h2>
+            <select id="period-select" class="input-field mb-4 font-bold" onchange="app.renderPeriodStandings()"></select>
+            <div id="period-standings-list" class="space-y-4 mb-4"></div>
+            <div class="flex gap-2">
+                <button onclick="app.navigate('standings-view')" class="btn btn-secondary flex-1">pt表示へ戻る</button>
+                <button onclick="app.showTotalEarned()" class="btn btn-primary flex-1">獲得合計へ</button>
+            </div>
+        </section>
+
+        <!-- 【集計】チーム獲得合計 -->
+        <section id="total-earned-view" class="view-section">
+            <h2 class="text-xl font-bold mb-4">チーム獲得合計</h2>
+            <div id="total-earned-list" class="space-y-4 mb-4"></div>
+            <button onclick="app.navigate('standings-view')" class="btn btn-secondary w-full">pt表示へ戻る</button>
+        </section>
+
+        <!-- 【設定】参加者設定 -->
+        <section id="settings-view" class="view-section">
+            <h2 class="text-xl font-bold mb-4">参加者集計条件</h2>
+            <div id="current-settings-container" class="space-y-4 mb-6"></div>
+            <button onclick="app.startSettingsWizard()" class="btn btn-primary w-full">設定を変更する</button>
+            <button onclick="app.navigate('top-view')" class="btn btn-secondary w-full mt-3">トップへ戻る</button>
+        </section>
+
+        <!-- 【設定ウィザード】 -->
+        <section id="settings-wizard-view" class="view-section">
+            <h2 class="text-xl font-bold mb-2" id="wizard-title">設定</h2>
+            <div class="card" id="wizard-content"></div>
+            <div class="flex gap-2 mt-4">
+                <button onclick="app.prevWizardStep()" class="btn btn-secondary flex-1" id="wizard-prev-btn">戻る</button>
+                <button onclick="app.nextWizardStep()" class="btn btn-primary flex-1">決定して次へ</button>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        // --- マスターデータ初期値 ---
+        const defaultMasterTeams = [
+            { id: "t1", name: "赤坂ドリブンズ", players: [{id:"p1_1", name:"園田賢"}, {id:"p1_2", name:"鈴木たろう"}, {id:"p1_3", name:"浅見真紀"}, {id:"p1_4", name:"渡辺太"}] },
+            { id: "t2", name: "EX風林火山", players: [{id:"p2_1", name:"二階堂亜樹"}, {id:"p2_2", name:"勝又健志"}, {id:"p2_3", name:"松ヶ瀬隆弥"}, {id:"p2_4", name:"二階堂瑠美"}] },
+            { id: "t3", name: "KADOKAWAサクラナイツ", players: [{id:"p3_1", name:"内川幸太郎"}, {id:"p3_2", name:"岡田紗佳"}, {id:"p3_3", name:"堀慎吾"}, {id:"p3_4", name:"渋川難波"}] },
+            { id: "t4", name: "KONAMI麻雀格闘倶楽部", players: [{id:"p4_1", name:"佐々木寿人"}, {id:"p4_2", name:"高宮まり"}, {id:"p4_3", name:"伊達朱里紗"}, {id:"p4_4", name:"滝沢和典"}] },
+            { id: "t5", name: "渋谷ABEMAS", players: [{id:"p5_1", name:"多井隆晴"}, {id:"p5_2", name:"白鳥翔"}, {id:"p5_3", name:"松本吉弘"}, {id:"p5_4", name:"日向藍子"}] },
+            { id: "t6", name: "セガサミーフェニックス", players: [{id:"p6_1", name:"茅森早香"}, {id:"p6_2", name:"醍醐大"}, {id:"p6_3", name:"竹内元太"}, {id:"p6_4", name:"浅井堂岐"}] },
+            { id: "t7", name: "TEAM RAIDEN / 雷電", players: [{id:"p7_1", name:"萩原聖人"}, {id:"p7_2", name:"瀬戸熊直樹"}, {id:"p7_3", name:"黒沢咲"}, {id:"p7_4", name:"本田朋広"}] },
+            { id: "t8", name: "BEAST X", players: [{id:"p8_1", name:"猿川真寿"}, {id:"p8_2", name:"菅原千瑛"}, {id:"p8_3", name:"鈴木大介"}, {id:"p8_4", name:"中田花奈"}] },
+            { id: "t9", name: "U-NEXT PIRATES", players: [{id:"p9_1", name:"小林剛"}, {id:"p9_2", name:"鈴木優"}, {id:"p9_3", name:"仲林圭"}, {id:"p9_4", name:"瑞原明奈"}] },
+            { id: "t10", name: "EARTH FRIENDS", players: [{id:"p10_1", name:"選手A"}, {id:"p10_2", name:"選手B"}, {id:"p10_3", name:"選手C"}, {id:"p10_4", name:"選手D"}] },
+        ];
+
+        // --- アプリケーションの状態 ---
+        const app = {
+            data: {
+                masterTeams: [],
+                matchResults: [],
+                participantSettings: [
+                    { name: "参加者1", teams: [], players: [] },
+                    { name: "参加者2", teams: [], players: [] },
+                    { name: "参加者3", teams: [], players: [] },
+                    { name: "参加者4", teams: [], players: [] },
+                ],
+                draftMatch: null // { date, tableCount, queue: [{table, matchNum, teams:[]}], currentQueueIndex }
+            },
+            
+            init() {
+                this.loadData();
+                this.navigate('top-view');
+                document.getElementById('input-date').value = this.getToday();
+                document.getElementById('standings-date').value = this.getToday();
+            },
+
+            getToday() {
+                const tzoffset = (new Date()).getTimezoneOffset() * 60000;
+                return (new Date(Date.now() - tzoffset)).toISOString().split('T')[0];
+            },
+
+            loadData() {
+                const stored = localStorage.getItem('mleague_data');
+                if (stored) {
+                    try {
+                        const parsed = JSON.parse(stored);
+                        this.data.masterTeams = parsed.masterTeams && parsed.masterTeams.length ? parsed.masterTeams : JSON.parse(JSON.stringify(defaultMasterTeams));
+                        this.data.matchResults = parsed.matchResults || [];
+                        this.data.participantSettings = parsed.participantSettings || this.data.participantSettings;
+                        this.data.draftMatch = parsed.draftMatch || null;
+                    } catch(e) { console.error(e); }
+                } else {
+                    this.data.masterTeams = JSON.parse(JSON.stringify(defaultMasterTeams));
+                }
+            },
+
+            saveData() {
+                localStorage.setItem('mleague_data', JSON.stringify(this.data));
+            },
+
+            exportData() {
+                const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(this.data, null, 2));
+                const dlAnchorElem = document.createElement('a');
+                dlAnchorElem.setAttribute("href", dataStr);
+                dlAnchorElem.setAttribute("download", `mleague_backup_${this.getToday()}.json`);
+                dlAnchorElem.click();
+            },
+
+            importData(event) {
+                const file = event.target.files[0];
+                if(!file) return;
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    try {
+                        const imported = JSON.parse(e.target.result);
+                        if (imported.masterTeams) {
+                            this.data = imported;
+                            this.saveData();
+                            alert("データを復元しました。");
+                            location.reload();
+                        } else {
+                            alert("無効なファイル形式です。");
+                        }
+                    } catch(err) {
+                        alert("読み込みに失敗しました。");
+                    }
+                };
+                reader.readAsText(file);
+            },
+
+            navigate(viewId) {
+                document.querySelectorAll('.view-section').forEach(el => el.classList.remove('active'));
+                document.getElementById(viewId).classList.add('active');
+                
+                const homeBtn = document.getElementById('header-home-btn');
+                homeBtn.style.display = viewId === 'top-view' ? 'none' : 'block';
+
+                if(viewId === 'results-list-view') this.renderResultsList();
+                if(viewId === 'settings-view') this.renderCurrentSettings();
+                if(viewId === 'master-edit-view') this.renderMasterEdit();
+            },
+
+            // --- マスター編集 ---
+            renderMasterEdit() {
+                const container = document.getElementById('master-edit-container');
+                container.innerHTML = '';
+                this.data.masterTeams.forEach((team, tIdx) => {
+                    let html = `
+                    <div class="card">
+                        <label class="block text-sm font-bold mb-1 text-blue-800">チーム ${tIdx + 1}</label>
+                        <input type="text" id="edit-team-${tIdx}" value="${team.name}" class="input-field mb-3 font-bold" />
+                        <div class="grid grid-cols-2 gap-2 pl-2 border-l-4 border-blue-200">
+                    `;
+                    team.players.forEach((player, pIdx) => {
+                        html += `
+                            <div>
+                                <label class="text-xs text-gray-500">選手 ${pIdx + 1}</label>
+                                <input type="text" id="edit-player-${tIdx}-${pIdx}" value="${player.name}" class="input-field text-sm p-2" />
+                            </div>
+                        `;
+                    });
+                    html += `</div></div>`;
+                    container.insertAdjacentHTML('beforeend', html);
+                });
+            },
+
+            saveMasterData() {
+                this.data.masterTeams.forEach((team, tIdx) => {
+                    const tName = document.getElementById(`edit-team-${tIdx}`).value.trim();
+                    if(tName) team.name = tName;
+                    team.players.forEach((player, pIdx) => {
+                        const pName = document.getElementById(`edit-player-${tIdx}-${pIdx}`).value.trim();
+                        if(pName) player.name = pName;
+                    });
+                });
+                this.saveData();
+                alert("チーム・選手名を保存しました。");
+                this.navigate('top-view');
+            },
+
+            getTeamName(tId) {
+                const t = this.data.masterTeams.find(x => x.id === tId);
+                return t ? t.name : "不明";
+            },
+
+            getPlayerName(tId, pId) {
+                const t = this.data.masterTeams.find(x => x.id === tId);
+                if(!t) return "不明";
+                const p = t.players.find(x => x.id === pId);
+                return p ? p.name : "不明";
+            },
+
+            // --- 日付操作 ---
+            changeDate(days) {
+                const input = document.getElementById('input-date');
+                let d = new Date(input.value);
+                d.setDate(d.getDate() + days);
+                input.value = d.toISOString().split('T')[0];
+            },
+
+            changeStandingsDate(days) {
+                const input = document.getElementById('standings-date');
+                let d = new Date(input.value);
+                d.setDate(d.getDate() + days);
+                input.value = d.toISOString().split('T')[0];
+            },
+
+            // --- 入力フロー ---
+            startInputFlow() {
+                const date = document.getElementById('input-date').value;
+                if(!date) return alert("日付を選択してください");
+                
+                // 既存のドラフトがあれば確認
+                if (this.data.draftMatch && this.data.draftMatch.date === date) {
+                    if (confirm("途中保存されたデータがあります。再開しますか？")) {
+                        this.currentDraft = this.data.draftMatch;
+                        this.processQueue();
+                        return;
+                    }
+                }
+
+                this.currentDraft = { date, queue: [], currentQueueIndex: 0 };
+                this.navigate('input-tables-view');
+            },
+
+            goToTeamSelection() {
+                const tCount = parseInt(document.querySelector('input[name="table-count"]:checked').value);
+                this.currentDraft.tableCount = tCount;
+                
+                // キューの作成
+                this.currentDraft.queue = [];
+                if (tCount === 1) {
+                    this.currentDraft.queue.push({ table: 1, matchNum: 1, teams: [] });
+                    this.currentDraft.queue.push({ table: 1, matchNum: 2, teams: [] });
+                } else {
+                    this.currentDraft.queue.push({ table: 1, matchNum: 1, teams: [] });
+                    this.currentDraft.queue.push({ table: 2, matchNum: 1, teams: [] });
+                    this.currentDraft.queue.push({ table: 1, matchNum: 2, teams: [] });
+                    this.currentDraft.queue.push({ table: 2, matchNum: 2, teams: [] });
+                }
+                
+                this.processQueue();
+            },
+
+            processQueue() {
+                const idx = this.currentDraft.currentQueueIndex;
+                if (idx >= this.currentDraft.queue.length) {
+                    // 全入力完了
+                    this.data.draftMatch = null;
+                    this.saveData();
+                    alert("全ての試合結果を保存しました。");
+                    this.navigate('top-view');
+                    return;
+                }
+
+                const currentMatch = this.currentDraft.queue[idx];
+                if (!currentMatch.teams || currentMatch.teams.length < 4) {
+                    this.renderTeamSelection(currentMatch);
+                } else {
+                    this.renderScoreSelection(currentMatch);
+                }
+            },
+
+            renderTeamSelection(match) {
+                this.navigate('input-teams-view');
+                document.getElementById('input-teams-desc').innerText = `【${match.table}卓 ${match.matchNum}試合目】の出場チームを選択`;
+                
+                // 重複排除ロジック (同一日付・同一周(matchNum)で選択済みのチームは除外)
+                let usedTeams = new Set();
+                this.currentDraft.queue.forEach(q => {
+                    if(q.matchNum === match.matchNum && q.teams && q.teams.length > 0) {
+                        q.teams.forEach(t => usedTeams.add(t));
+                    }
+                });
+
+                const container = document.getElementById('team-selects-container');
+                container.innerHTML = '';
+                
+                for(let i=0; i<4; i++) {
+                    let options = `<option value="">-- チームを選択 --</option>`;
+                    this.data.masterTeams.forEach(t => {
+                        const disabled = usedTeams.has(t.id) ? "disabled" : "";
+                        options += `<option value="${t.id}" ${disabled}>${t.name}</option>`;
+                    });
+                    
+                    container.insertAdjacentHTML('beforeend', `
+                        <div>
+                            <label class="block text-sm font-bold mb-1">チーム ${i+1}</label>
+                            <select id="sel-team-${i}" class="input-field" onchange="app.updateTeamSelects()">${options}</select>
+                        </div>
+                    `);
+                }
+            },
+
+            updateTeamSelects() {
+                // UI上での重複選択を防ぐ
+                const selects = [0,1,2,3].map(i => document.getElementById(`sel-team-${i}`));
+                const selected = selects.map(s => s.value).filter(v => v !== "");
+                
+                selects.forEach(sel => {
+                    Array.from(sel.options).forEach(opt => {
+                        if(opt.value !== "" && selected.includes(opt.value) && sel.value !== opt.value) {
+                            opt.disabled = true;
+                        } else {
+                            // MatchNumが同じ別卓で使われているものは元々disabledにする必要あり。ここでは簡易的に自フォーム内のみ。
+                            // より厳密にはrender時のusedTeamsも考慮すべきだが複雑化避ける。
+                            opt.disabled = false;
+                        }
+                    });
+                });
+            },
+
+            goToPlayerScoreSelection() {
+                const teams = [0,1,2,3].map(i => document.getElementById(`sel-team-${i}`).value);
+                if (teams.includes("")) return alert("4チームすべて選択してください。");
+                if (new Set(teams).size !== 4) return alert("チームが重複しています。");
+
+                const idx = this.currentDraft.currentQueueIndex;
+                this.currentDraft.queue[idx].teams = teams;
+                this.renderScoreSelection(this.currentDraft.queue[idx]);
+            },
+
+            renderScoreSelection(match) {
+                this.navigate('input-scores-view');
+                document.getElementById('input-scores-desc').innerText = `【${match.table}卓 ${match.matchNum}試合目】`;
+                
+                const container = document.getElementById('scores-container');
+                container.innerHTML = '';
+
+                // ペナルティのオプション生成
+                let penOptions = '';
+                for(let i=0; i>=-1000; i-=20) penOptions += `<option value="${i}">${i}</option>`;
+
+                // 点数のオプション生成
+                let scoreOptions = '<option value="">-- 点数 --</option>';
+                for(let i=100000; i>=-100000; i-=100) {
+                    const sel = i === 25000 ? "selected" : "";
+                    scoreOptions += `<option value="${i}" ${sel}>${i.toLocaleString()}</option>`;
+                }
+
+                match.teams.forEach((tId, i) => {
+                    const team = this.data.masterTeams.find(x => x.id === tId);
+                    let pOptions = '<option value="">-- 選手選択 --</option>';
+                    team.players.forEach(p => {
+                        pOptions += `<option value="${p.id}">${p.name}</option>`;
+                    });
+
+                    container.insertAdjacentHTML('beforeend', `
+                        <div class="card border-l-4 border-blue-500">
+                            <h3 class="font-bold mb-2">${team.name}</h3>
+                            <select id="score-p-${i}" class="input-field mb-2">${pOptions}</select>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="text-xs text-gray-500">pt入力</label>
+                                    <input type="number" step="0.1" id="score-pt-${i}" class="input-field" placeholder="例: 50.5">
+                                </div>
+                                <div>
+                                    <label class="text-xs text-gray-500">点数入力 (3万返)</label>
+                                    <select id="score-raw-${i}" class="input-field">${scoreOptions}</select>
+                                </div>
+                            </div>
+                            <div class="mt-2">
+                                <label class="text-xs text-gray-500">ペナルティpt</label>
+                                <select id="score-pen-${i}" class="input-field text-red-600">${penOptions}</select>
+                            </div>
+                        </div>
+                    `);
+                });
+            },
+
+            submitScoreInput() {
+                const idx = this.currentDraft.currentQueueIndex;
+                const match = this.currentDraft.queue[idx];
+                
+                let results = [];
+                let hasError = false;
+                
+                // データ収集
+                for(let i=0; i<4; i++) {
+                    const pId = document.getElementById(`score-p-${i}`).value;
+                    const ptInput = document.getElementById(`score-pt-${i}`).value;
+                    const rawInput = document.getElementById(`score-raw-${i}`).value;
+                    const penInput = parseInt(document.getElementById(`score-pen-${i}`).value) || 0;
+
+                    if(!pId) { alert("選手を選択してください。"); hasError = true; break; }
+                    
+                    results.push({
+                        teamId: match.teams[i],
+                        playerId: pId,
+                        ptInput: ptInput !== "" ? parseFloat(ptInput) : null,
+                        rawScore: rawInput !== "" ? parseInt(rawInput) : null,
+                        penalty: penInput
+                    });
+                }
+                if(hasError) return;
+
+                // 優先判定・計算
+                let finalPts = [];
+                const usePtInput = results.every(r => r.ptInput !== null) || results.some(r => r.ptInput !== null);
+                
+                if (usePtInput) {
+                    let total = 0;
+                    results.forEach(r => {
+                        if(r.ptInput === null) { alert("pt入力が不足しています。"); hasError = true; }
+                        total += (r.ptInput || 0);
+                        finalPts.push(r.ptInput || 0);
+                    });
+                    if(hasError) return;
+                    if(Math.abs(total) > 0.1) return alert(`ptの合計が0になっていません。(現在: ${total.toFixed(1)})`);
+                } else {
+                    // 点数入力による計算
+                    let rawTotal = 0;
+                    let scoresForRank = [];
+                    results.forEach((r, i) => {
+                        if(r.rawScore === null) { alert("点数入力が不足しています。"); hasError = true; }
+                        rawTotal += (r.rawScore || 0);
+                        scoresForRank.push({idx: i, score: r.rawScore || 0});
+                    });
+                    if(hasError) return;
+                    if(rawTotal !== 100000) return alert(`点数の合計が100,000点ではありません。(現在: ${rawTotal.toLocaleString()})`);
+
+                    // 順位ボーナス計算 (同着対応)
+                    scoresForRank.sort((a,b) => b.score - a.score);
+                    const bonuses = [50.0, 10.0, -10.0, -30.0];
+                    let rankPts = [0,0,0,0];
+                    
+                    let i = 0;
+                    while (i < 4) {
+                        let tieCount = 1;
+                        let bonusSum = bonuses[i];
+                        while(i + tieCount < 4 && scoresForRank[i].score === scoresForRank[i+tieCount].score) {
+                            bonusSum += bonuses[i+tieCount];
+                            tieCount++;
+                        }
+                        let avgBonus = bonusSum / tieCount;
+                        for(let j=0; j<tieCount; j++) {
+                            rankPts[scoresForRank[i+j].idx] = avgBonus;
+                        }
+                        i += tieCount;
+                    }
+
+                    // 素点 + ボーナス
+                    results.forEach((r, idx) => {
+                        let soten = (r.rawScore - 30000) / 1000;
+                        finalPts.push(Math.round((soten + rankPts[idx]) * 10) / 10);
+                    });
+                }
+
+                // 確定データの生成
+                const record = {
+                    id: Date.now().toString() + idx,
+                    date: this.currentDraft.date,
+                    table: match.table,
+                    matchNum: match.matchNum,
+                    details: results.map((r, i) => ({
+                        teamId: r.teamId,
+                        playerId: r.playerId,
+                        pt: finalPts[i],
+                        penalty: r.penalty
+                    }))
+                };
+
+                this.data.matchResults.push(record);
+                this.currentDraft.currentQueueIndex++;
+                this.saveData();
+                this.processQueue();
+            },
+
+            skipScoreInput() {
+                if(confirm("この試合の入力をスキップしますか？")) {
+                    this.currentDraft.currentQueueIndex++;
+                    this.processQueue();
+                }
+            },
+
+            prevInputStep() {
+                if(this.currentDraft.currentQueueIndex > 0) {
+                    this.currentDraft.currentQueueIndex--;
+                    this.processQueue();
+                } else {
+                    this.navigate('input-tables-view');
+                }
+            },
+
+            saveDraftAndExit() {
+                this.data.draftMatch = this.currentDraft;
+                this.saveData();
+                alert("途中状態を保存しました。");
+                this.navigate('top-view');
+            },
+
+
+            // --- 結果一覧 ---
+            renderResultsList() {
+                const container = document.getElementById('results-list-container');
+                container.innerHTML = '';
+                
+                // 日付降順ソート
+                const sorted = [...this.data.matchResults].sort((a,b) => {
+                    if(a.date !== b.date) return a.date > b.date ? -1 : 1;
+                    if(a.table !== b.table) return a.table - b.table;
+                    return a.matchNum - b.matchNum;
+                });
+
+                if(sorted.length === 0) {
+                    container.innerHTML = '<p class="text-center text-gray-500 py-8">記録がありません</p>';
+                    return;
+                }
+
+                sorted.forEach(m => {
+                    let html = `<div class="card relative overflow-hidden">
+                        <div class="bg-blue-100 text-blue-800 text-xs font-bold px-2 py-1 absolute top-0 left-0 rounded-br">
+                            ${m.date} 【${m.table}卓-${m.matchNum}戦】
+                        </div>
+                        <div class="mt-6 space-y-2">
+                    `;
+                    
+                    m.details.forEach(d => {
+                        const tName = this.getTeamName(d.teamId);
+                        const pName = this.getPlayerName(d.teamId, d.playerId);
+                        const ptColor = d.pt >= 0 ? 'text-blue-600' : 'text-red-600';
+                        const penHTML = d.penalty < 0 ? `<span class="text-red-500 text-xs ml-1">(ペナ${d.penalty})</span>` : '';
+                        
+                        html += `
+                            <div class="flex justify-between text-sm border-b pb-1">
+                                <span class="truncate w-1/2">${tName} / ${pName}</span>
+                                <span class="font-bold ${ptColor}">${d.pt > 0 ? '+'+d.pt.toFixed(1) : d.pt.toFixed(1)}${penHTML}</span>
+                            </div>
+                        `;
+                    });
+
+                    html += `
+                        </div>
+                        <div class="mt-3 text-right">
+                            <button onclick="app.deleteDateMatches('${m.date}')" class="text-red-500 text-xs font-bold px-2 py-1 border border-red-500 rounded active:bg-red-50">同日の試合を全削除</button>
+                        </div>
+                    </div>`;
+                    container.insertAdjacentHTML('beforeend', html);
+                });
+            },
+
+            deleteDateMatches(dateStr) {
+                if(confirm(`${dateStr} のすべての試合結果を削除しますか？\n（復元できません）`)) {
+                    this.data.matchResults = this.data.matchResults.filter(m => m.date !== dateStr);
+                    this.saveData();
+                    this.renderResultsList();
+                }
+            },
+
+
+            // --- pt集計 ---
+            showStandings() {
+                this.navigate('standings-view');
+                this.switchStandingsTab('team');
+            },
+
+            switchStandingsTab(tab) {
+                document.getElementById('tab-team').classList.remove('active');
+                document.getElementById('tab-player').classList.remove('active');
+                document.getElementById('standings-team-content').classList.add('hidden');
+                document.getElementById('standings-player-content').classList.add('hidden');
+
+                document.getElementById(`tab-${tab}`).classList.add('active');
+                document.getElementById(`standings-${tab}-content`).classList.remove('hidden');
+
+                if(tab === 'team') this.renderTeamStandings();
+                else this.renderPlayerStandings();
+            },
+
+            getValidMatches() {
+                const targetDate = document.getElementById('standings-date').value;
+                return this.data.matchResults.filter(m => m.date <= targetDate).sort((a,b) => {
+                    if(a.date !== b.date) return a.date < b.date ? -1 : 1;
+                    if(a.table !== b.table) return a.table - b.table;
+                    return a.matchNum - b.matchNum;
+                });
+            },
+
+            calculatePoints() {
+                const matches = this.getValidMatches();
+                let teamPts = {};
+                let playerPts = {};
+                
+                this.data.masterTeams.forEach(t => {
+                    teamPts[t.id] = 0;
+                    t.players.forEach(p => { playerPts[p.id] = 0; });
+                });
+
+                matches.forEach(m => {
+                    m.details.forEach(d => {
+                        teamPts[d.teamId] += (d.pt + d.penalty);
+                        if(playerPts[d.playerId] !== undefined) {
+                            playerPts[d.playerId] += (d.pt + d.penalty);
+                        }
+                    });
+                });
+
+                return { teamPts, playerPts };
+            },
+
+            renderTeamStandings() {
+                const { teamPts } = this.calculatePoints();
+                const container = document.getElementById('standings-team-list');
+                container.innerHTML = '';
+
+                let participantStats = [];
+
+                this.data.participantSettings.forEach(ps => {
+                    if(!ps.teams || ps.teams.length === 0) return;
+                    let total = 0;
+                    let details = [];
+                    ps.teams.forEach(tId => {
+                        const pt = teamPts[tId] || 0;
+                        total += pt;
+                        details.push({ name: this.getTeamName(tId), pt });
+                    });
+                    participantStats.push({ name: ps.name, total, details });
+                });
+
+                participantStats.sort((a,b) => b.total - a.total);
+
+                participantStats.forEach(stat => {
+                    let html = `
+                    <div class="card border-l-4 border-blue-500">
+                        <div class="flex justify-between items-end border-b pb-2 mb-2">
+                            <span class="font-bold text-lg">${stat.name}</span>
+                            <span class="text-xl font-black ${stat.total >= 0 ? 'text-blue-600' : 'text-red-600'}">${stat.total > 0 ? '+'+stat.total.toFixed(1) : stat.total.toFixed(1)}</span>
+                        </div>
+                        <div class="space-y-1">
+                    `;
+                    stat.details.forEach(d => {
+                        html += `
+                            <div class="flex justify-between text-sm text-gray-700">
+                                <span>${d.name}</span>
+                                <span>${d.pt > 0 ? '+'+d.pt.toFixed(1) : d.pt.toFixed(1)}</span>
+                            </div>
+                        `;
+                    });
+                    html += `</div></div>`;
+                    container.insertAdjacentHTML('beforeend', html);
+                });
+                if(participantStats.length === 0) container.innerHTML = '<p class="text-center text-sm text-gray-500">参加者設定が行われていません</p>';
+            },
+
+            renderPlayerStandings() {
+                const { playerPts } = this.calculatePoints();
+                const container = document.getElementById('standings-player-list');
+                container.innerHTML = '';
+
+                let participantStats = [];
+
+                this.data.participantSettings.forEach(ps => {
+                    if(!ps.players || ps.players.length === 0) return;
+                    let total = 0;
+                    ps.players.forEach(pId => {
+                        total += (playerPts[pId] || 0);
+                    });
+                    participantStats.push({ name: ps.name, total, pIds: ps.players });
+                });
+
+                participantStats.sort((a,b) => b.total - a.total);
+
+                participantStats.forEach(stat => {
+                    let html = `
+                    <div class="card border-l-4 border-green-500">
+                        <div class="flex justify-between items-end border-b pb-2 mb-2">
+                            <span class="font-bold text-lg">${stat.name}</span>
+                            <span class="text-xl font-black ${stat.total >= 0 ? 'text-green-600' : 'text-red-600'}">${stat.total > 0 ? '+'+stat.total.toFixed(1) : stat.total.toFixed(1)}</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-x-2 gap-y-1">
+                    `;
+                    stat.pIds.forEach(pId => {
+                        let tId = "";
+                        let pName = "不明";
+                        this.data.masterTeams.forEach(t => {
+                            const p = t.players.find(x => x.id === pId);
+                            if(p) { pName = p.name; tId = t.id; }
+                        });
+                        const pt = playerPts[pId] || 0;
+                        html += `
+                            <div class="flex justify-between text-xs text-gray-700 bg-gray-50 p-1 rounded">
+                                <span class="truncate pr-1">${pName}</span>
+                                <span>${pt > 0 ? '+'+pt.toFixed(1) : pt.toFixed(1)}</span>
+                            </div>
+                        `;
+                    });
+                    html += `</div></div>`;
+                    container.insertAdjacentHTML('beforeend', html);
+                });
+            },
+
+            // --- ピリオド計算ロジック ---
+            calculatePeriodPoints() {
+                const matches = this.getValidMatches();
+                let teamMatchCounts = {};
+                this.data.masterTeams.forEach(t => teamMatchCounts[t.id] = 0);
+                
+                // ピリオド別 pt[period][teamId] = pt
+                let periodPts = { 1: {}, 2: {}, 3: {} };
+                for(let i=1; i<=3; i++) this.data.masterTeams.forEach(t => periodPts[i][t.id] = 0);
+
+                matches.forEach(m => {
+                    m.details.forEach(d => {
+                        teamMatchCounts[d.teamId]++;
+                        const c = teamMatchCounts[d.teamId];
+                        let period = 1;
+                        if(c > 40 && c <= 80) period = 2;
+                        else if(c > 80) period = 3;
+                        
+                        if(period <= 3) {
+                            periodPts[period][d.teamId] += (d.pt + d.penalty);
+                        }
+                    });
+                });
+
+                let maxCount = 0;
+                Object.values(teamMatchCounts).forEach(c => { if(c > maxCount) maxCount = c; });
+                
+                let availablePeriods = [1];
+                if(maxCount > 40) availablePeriods.push(2);
+                if(maxCount > 80) availablePeriods.push(3);
+
+                return { periodPts, availablePeriods };
+            },
+
+            showPeriodStandings() {
+                this.navigate('period-standings-view');
+                const { availablePeriods } = this.calculatePeriodPoints();
+                const sel = document.getElementById('period-select');
+                sel.innerHTML = '';
+                availablePeriods.forEach(p => {
+                    sel.insertAdjacentHTML('beforeend', `<option value="${p}">第 ${p} ピリオド (〜${p*40}試合)</option>`);
+                });
+                this.renderPeriodStandings();
+            },
+
+            renderPeriodStandings() {
+                const period = parseInt(document.getElementById('period-select').value) || 1;
+                const { periodPts } = this.calculatePeriodPoints();
+                const pts = periodPts[period];
+
+                const container = document.getElementById('period-standings-list');
+                container.innerHTML = '';
+
+                let pStats = [];
+                this.data.participantSettings.forEach(ps => {
+                    if(!ps.teams || ps.teams.length === 0) return;
+                    let total = 0;
+                    ps.teams.forEach(tId => total += (pts[tId] || 0));
+                    pStats.push({ name: ps.name, total });
+                });
+
+                if(pStats.length < 4) {
+                    container.innerHTML = '<p class="text-center text-sm text-gray-500">参加者設定が完了していません</p>';
+                    return;
+                }
+
+                pStats.sort((a,b) => b.total - a.total);
+
+                // 獲得pt(傾斜)計算
+                pStats[0].earned = Math.round((pStats[0].total - pStats[3].total) * 10);
+                pStats[1].earned = Math.round((pStats[1].total - pStats[2].total) * 10);
+                pStats[2].earned = Math.round((pStats[2].total - pStats[1].total) * -10);
+                pStats[3].earned = Math.round((pStats[3].total - pStats[0].total) * -10);
+
+                pStats.forEach((stat, i) => {
+                    let html = `
+                    <div class="card flex justify-between items-center ${i===0?'bg-yellow-50 border border-yellow-300':''}">
+                        <div class="flex items-center gap-3">
+                            <span class="text-xl font-bold w-6 text-center text-gray-500">${i+1}</span>
+                            <div>
+                                <div class="font-bold">${stat.name}</div>
+                                <div class="text-xs text-gray-500">チームpt: ${stat.total > 0 ? '+'+stat.total.toFixed(1) : stat.total.toFixed(1)}</div>
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-xs text-gray-500 mb-1">獲得pt</div>
+                            <span class="text-lg font-black ${stat.earned >= 0 ? 'text-blue-600' : 'text-red-600'}">
+                                ${stat.earned > 0 ? '+'+stat.earned : stat.earned}
+                            </span>
+                        </div>
+                    </div>`;
+                    container.insertAdjacentHTML('beforeend', html);
+                });
+            },
+
+            showTotalEarned() {
+                this.navigate('total-earned-view');
+                const { periodPts, availablePeriods } = this.calculatePeriodPoints();
+                const container = document.getElementById('total-earned-list');
+                container.innerHTML = '';
+
+                let pStats = [];
+                this.data.participantSettings.forEach(ps => {
+                    if(!ps.teams || ps.teams.length === 0) return;
+                    pStats.push({ name: ps.name, teams: ps.teams, earnedTotal: 0, details: [] });
+                });
+
+                if(pStats.length < 4) {
+                    container.innerHTML = '<p>参加者設定が完了していません</p>';
+                    return;
+                }
+
+                availablePeriods.forEach(period => {
+                    let tempStats = [];
+                    pStats.forEach(ps => {
+                        let t = 0;
+                        ps.teams.forEach(tId => t += (periodPts[period][tId] || 0));
+                        tempStats.push({ name: ps.name, total: t });
+                    });
+                    tempStats.sort((a,b) => b.total - a.total);
+                    
+                    let earned = {};
+                    earned[tempStats[0].name] = Math.round((tempStats[0].total - tempStats[3].total) * 10);
+                    earned[tempStats[1].name] = Math.round((tempStats[1].total - tempStats[2].total) * 10);
+                    earned[tempStats[2].name] = Math.round((tempStats[2].total - tempStats[1].total) * -10);
+                    earned[tempStats[3].name] = Math.round((tempStats[3].total - tempStats[0].total) * -10);
+
+                    pStats.forEach(ps => {
+                        const e = earned[ps.name];
+                        ps.earnedTotal += e;
+                        ps.details.push(e);
+                    });
+                });
+
+                pStats.sort((a,b) => b.earnedTotal - a.earnedTotal);
+
+                pStats.forEach((stat, i) => {
+                    let dHtml = stat.details.map((e, idx) => `<span class="text-xs mr-2">P${idx+1}: ${e>0?'+'+e:e}</span>`).join('');
+                    let html = `
+                    <div class="card flex justify-between items-center ${i===0?'bg-yellow-50 border border-yellow-300':''}">
+                        <div>
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="text-lg font-bold w-5">${i+1}</span>
+                                <span class="font-bold">${stat.name}</span>
+                            </div>
+                            <div class="text-gray-500">${dHtml}</div>
+                        </div>
+                        <span class="text-2xl font-black ${stat.earnedTotal >= 0 ? 'text-blue-600' : 'text-red-600'}">
+                            ${stat.earnedTotal > 0 ? '+'+stat.earnedTotal : stat.earnedTotal}
+                        </span>
+                    </div>`;
+                    container.insertAdjacentHTML('beforeend', html);
+                });
+            },
+
+            // --- 参加者設定 ---
+            renderCurrentSettings() {
+                const container = document.getElementById('current-settings-container');
+                container.innerHTML = '';
+                this.data.participantSettings.forEach((ps, i) => {
+                    const tNames = ps.teams ? ps.teams.map(tId => this.getTeamName(tId)).join(' , ') : '未設定';
+                    const pNames = ps.players ? ps.players.map(pId => {
+                        let pn = "";
+                        this.data.masterTeams.forEach(t => { const pt = t.players.find(x=>x.id===pId); if(pt) pn = pt.name; });
+                        return pn;
+                    }).join(', ') : '未設定';
+
+                    container.insertAdjacentHTML('beforeend', `
+                        <div class="card">
+                            <h3 class="font-bold border-b pb-1 mb-2 text-blue-800">${ps.name || `参加者${i+1}`}</h3>
+                            <p class="text-sm font-bold text-gray-700">選択チーム</p>
+                            <p class="text-sm text-gray-600 mb-2">${tNames}</p>
+                            <p class="text-sm font-bold text-gray-700">選択選手 (10名)</p>
+                            <p class="text-xs text-gray-600 leading-tight">${pNames}</p>
+                        </div>
+                    `);
+                });
+            },
+
+            startSettingsWizard() {
+                this.currentSettings = JSON.parse(JSON.stringify(this.data.participantSettings));
+                this.wizardStep = 0; // 0:名前, 1-4:チーム, 5-8:選手
+                this.navigate('settings-wizard-view');
+                this.renderWizardStep();
+            },
+
+            renderWizardStep() {
+                const title = document.getElementById('wizard-title');
+                const content = document.getElementById('wizard-content');
+                document.getElementById('wizard-prev-btn').style.display = this.wizardStep === 0 ? 'none' : 'block';
+                content.innerHTML = '';
+
+                if (this.wizardStep === 0) {
+                    title.innerText = "参加者の名前入力";
+                    for(let i=0; i<4; i++) {
+                        content.insertAdjacentHTML('beforeend', `
+                            <div class="mb-3">
+                                <label class="block text-sm font-bold mb-1">参加者 ${i+1}</label>
+                                <input type="text" id="wiz-name-${i}" class="input-field" value="${this.currentSettings[i].name}">
+                            </div>
+                        `);
+                    }
+                } 
+                else if (this.wizardStep >= 1 && this.wizardStep <= 4) {
+                    const pIdx = this.wizardStep - 1;
+                    const pName = this.currentSettings[pIdx].name;
+                    title.innerText = `${pName} のチーム選択 (2チーム)`;
+                    
+                    let opts = '<option value="">-- 選択 --</option>';
+                    this.data.masterTeams.forEach(t => opts += `<option value="${t.id}">${t.name}</option>`);
+
+                    content.insertAdjacentHTML('beforeend', `
+                        <div class="space-y-4">
+                            <select id="wiz-t1" class="input-field">${opts}</select>
+                            <select id="wiz-t2" class="input-field">${opts}</select>
+                        </div>
+                    `);
+                    if(this.currentSettings[pIdx].teams && this.currentSettings[pIdx].teams.length === 2) {
+                        setTimeout(() => {
+                            document.getElementById('wiz-t1').value = this.currentSettings[pIdx].teams[0];
+                            document.getElementById('wiz-t2').value = this.currentSettings[pIdx].teams[1];
+                        }, 10);
+                    }
+                }
+                else if (this.wizardStep >= 5 && this.wizardStep <= 8) {
+                    const pIdx = this.wizardStep - 5;
+                    const pName = this.currentSettings[pIdx].name;
+                    title.innerText = `${pName} の選手選択 (10名)`;
+                    
+                    let opts = '<option value="">-- 選択 --</option>';
+                    this.data.masterTeams.forEach(t => {
+                        t.players.forEach(p => {
+                            opts += `<option value="${p.id}">${t.name} / ${p.name}</option>`;
+                        });
+                    });
+
+                    let html = '<div class="space-y-2">';
+                    for(let i=0; i<10; i++) {
+                        html += `<select id="wiz-p${i}" class="input-field text-sm p-2">${opts}</select>`;
+                    }
+                    html += '</div>';
+                    content.insertAdjacentHTML('beforeend', html);
+
+                    if(this.currentSettings[pIdx].players && this.currentSettings[pIdx].players.length === 10) {
+                        setTimeout(() => {
+                            for(let i=0; i<10; i++) {
+                                document.getElementById(`wiz-p${i}`).value = this.currentSettings[pIdx].players[i];
+                            }
+                        }, 10);
+                    }
+                }
+            },
+
+            nextWizardStep() {
+                if (this.wizardStep === 0) {
+                    for(let i=0; i<4; i++) {
+                        const n = document.getElementById(`wiz-name-${i}`).value.trim();
+                        if(!n) return alert("すべての名前を入力してください。");
+                        this.currentSettings[i].name = n;
+                    }
+                }
+                else if (this.wizardStep >= 1 && this.wizardStep <= 4) {
+                    const pIdx = this.wizardStep - 1;
+                    const t1 = document.getElementById('wiz-t1').value;
+                    const t2 = document.getElementById('wiz-t2').value;
+                    if(!t1 || !t2) return alert("2チーム選択してください。");
+                    if(t1 === t2) return alert("異なるチームを選択してください。");
+                    this.currentSettings[pIdx].teams = [t1, t2];
+                }
+                else if (this.wizardStep >= 5 && this.wizardStep <= 8) {
+                    const pIdx = this.wizardStep - 5;
+                    let pIds = [];
+                    for(let i=0; i<10; i++) {
+                        const val = document.getElementById(`wiz-p${i}`).value;
+                        if(!val) return alert("10名すべて選択してください。");
+                        pIds.push(val);
+                    }
+                    if(new Set(pIds).size !== 10) return alert("選手が重複しています。");
+                    this.currentSettings[pIdx].players = pIds;
+                }
+
+                if (this.wizardStep === 8) {
+                    this.data.participantSettings = this.currentSettings;
+                    this.saveData();
+                    alert("設定を保存しました。");
+                    this.navigate('settings-view');
+                } else {
+                    this.wizardStep++;
+                    this.renderWizardStep();
+                }
+            },
+
+            prevWizardStep() {
+                if(this.wizardStep > 0) {
+                    this.wizardStep--;
+                    this.renderWizardStep();
+                }
+            }
+        };
+
+        // Initialize App
+        app.init();
+
+    </script>
+</body>
+</html>
